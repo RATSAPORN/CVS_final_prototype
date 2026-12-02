@@ -1,0 +1,201 @@
+"""Physics QA prototype.
+
+    streamlit run prototype/app.py        (from CVS_final_project/, in the `quantiphy` conda env)
+
+Pick a QuantiPhy validation question or upload your own video/picture, give a prior (a known
+physical quantity) and a question, and the selected model answers with a number.
+"""
+import gc
+import math
+import sys
+import time
+import traceback
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+import streamlit as st  # noqa: E402
+
+from prototype import dataset  # noqa: E402
+from prototype.media import (IMAGE_EXTS, VIDEO_EXTS, MediaInput, browser_playable, kind_from_path,  # noqa: E402
+                             probe_fps, save_upload)
+from prototype.models import DESCRIPTIONS, available_models, build_model  # noqa: E402
+
+st.set_page_config(page_title="Physics QA prototype", layout="wide")
+
+
+# ── cached resources ────────────────────────────────────────────
+@st.cache_resource(max_entries=1, show_spinner=False)
+def get_model(name):
+    # max_entries=1: switching models drops the previous one so GPU memory can be reused.
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except ImportError:
+        pass
+    return build_model(name)
+
+
+@st.cache_data(show_spinner=False)
+def get_validation():
+    return dataset.load_validation()
+
+
+@st.cache_data(show_spinner="Preparing video preview...")
+def playable(path):
+    return str(browser_playable(path))
+
+
+@st.cache_data(show_spinner=False, ttl=60)
+def get_local_videos():
+    return {k: str(v) for k, v in dataset.local_validation_videos().items()}
+
+
+def fmt(x):
+    return "—" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{x:.4g}"
+
+
+# ── sidebar ─────────────────────────────────────────────────────
+st.sidebar.title("Physics QA")
+models = available_models()
+model_name = st.sidebar.selectbox("Model", models, help="Registered in prototype/models/")
+st.sidebar.caption(DESCRIPTIONS.get(model_name, ""))
+source = st.sidebar.radio("Input", ["QuantiPhy validation", "Upload my own"])
+
+st.title("Physics quantity QA")
+media = None
+prior = question = depth_info = ""
+ground_truth = None
+item_key = None
+
+# ── input: QuantiPhy validation ─────────────────────────────────
+if source == "QuantiPhy validation":
+    try:
+        df = get_validation()
+    except Exception as exc:
+        st.error(f"Could not load the QuantiPhy validation questions: {exc}")
+        st.stop()
+    videos = get_local_videos()
+    if not videos:
+        st.warning("No validation videos found under QuantiPhy/data/validation/.")
+        if st.button("Download validation videos from Hugging Face"):
+            with st.spinner("Downloading..."):
+                dataset.download_validation_videos()
+            get_local_videos.clear()
+            st.rerun()
+        st.stop()
+
+    with st.sidebar:
+        types = sorted(df["inference_type"].dropna().unique())
+        chosen_types = st.multiselect("Inference type", types, default=types,
+                                      help="S = static, D = dynamic; prior type then question type")
+    sub = df[df["inference_type"].isin(chosen_types) & df["video_id"].isin(videos)]
+    if sub.empty:
+        st.info("No questions match the filter.")
+        st.stop()
+
+    counts = sub.groupby("video_id", sort=False).agg(n=("id", "size"), vtype=("video_type", "first"))
+    col_v, col_q = st.columns([1, 2])
+    video_id = col_v.selectbox(
+        "Video", list(counts.index),
+        format_func=lambda v: f"{v}  ·  {counts.loc[v, 'vtype']}  ·  {counts.loc[v, 'n']} q",
+    )
+    rows = sub[sub["video_id"] == video_id]
+    qid = col_q.selectbox(
+        "Question", list(rows["id"]),
+        format_func=lambda i: f"[{rows.set_index('id').loc[i, 'inference_type']}] "
+                              f"{rows.set_index('id').loc[i, 'question']}",
+    )
+    row = rows.set_index("id").loc[qid]
+
+    left, right = st.columns([3, 2])
+    with left:
+        st.video(playable(videos[video_id]))
+    with right:
+        st.caption(f"Question id {qid} · {row['video_source']} · type {row['video_type']}")
+        fps = st.number_input("FPS", value=float(row["fps"]), min_value=0.0, step=1.0, key=f"fps_{qid}")
+        prior = st.text_area("Prior (known quantity)", value=str(row["prior"]), key=f"prior_{qid}", height=80)
+        depth_default = "" if row["depth_info"] is None or str(row["depth_info"]) == "nan" else str(row["depth_info"])
+        depth_info = st.text_area("Depth info (optional)", value=depth_default, key=f"depth_{qid}", height=80)
+        question = st.text_area("Question", value=str(row["question"]), key=f"question_{qid}", height=80)
+    media = MediaInput("video", Path(videos[video_id]), fps)
+    ground_truth = float(row["ground_truth_posterior"])
+    item_key = f"val:{qid}"
+
+# ── input: upload ───────────────────────────────────────────────
+else:
+    exts = sorted(e.lstrip(".") for e in VIDEO_EXTS | IMAGE_EXTS)
+    upload = st.file_uploader("Video or picture", type=exts)
+    left, right = st.columns([3, 2])
+    if upload is not None:
+        path = save_upload(upload.name, upload.getvalue())
+        kind = kind_from_path(path)
+        with left:
+            if kind == "video":
+                st.video(playable(str(path)))
+            else:
+                st.image(str(path), width="stretch")
+        fps = None
+        with right:
+            if kind == "video":
+                detected = probe_fps(path)
+                fps = st.number_input("FPS", value=float(detected or 30.0), min_value=0.0, step=1.0,
+                                      help=f"Auto-detected: {fmt(detected)}", key=f"fps_{path.stem}")
+        media = MediaInput(kind, path, fps)
+        item_key = f"upload:{path.name}"
+    with right:
+        prior = st.text_area("Prior (known quantity)", placeholder="e.g. length of boat = 3.62m", height=80)
+        depth_info = st.text_area("Depth info (optional)", placeholder="e.g. distance_boat_camera = 11.8 m",
+                                  height=80)
+        question = st.text_area("Question", placeholder="e.g. What is the width of the pier in meters?",
+                                height=80)
+
+# ── answer ──────────────────────────────────────────────────────
+st.divider()
+signature = (model_name, item_key, prior, question, depth_info, getattr(media, "fps", None))
+ready = media is not None and question.strip()
+if st.button("Answer", type="primary", disabled=not ready):
+    try:
+        with st.spinner(f"Loading {model_name}..."):
+            model = get_model(model_name)
+        with st.spinner("Thinking..."):
+            t0 = time.time()
+            ans = model.answer(media, prior.strip(), question.strip(), depth_info.strip())
+            seconds = time.time() - t0
+        st.session_state["result"] = {"sig": signature, "answer": ans, "seconds": seconds, "error": None}
+    except Exception as exc:
+        st.session_state["result"] = {"sig": signature, "answer": None, "seconds": None,
+                                      "error": f"{type(exc).__name__}: {exc}", "tb": traceback.format_exc()}
+if not ready:
+    st.caption("Provide a video/picture and a question to enable Answer.")
+
+result = st.session_state.get("result")
+if result and result["sig"] == signature:
+    if result["error"]:
+        st.error(result["error"])
+        with st.expander("Traceback"):
+            st.code(result["tb"])
+    else:
+        ans = result["answer"]
+        cols = st.columns(4)
+        cols[0].metric("Model answer",f"{fmt(ans.value)} {ans.unit or ''}".strip())
+        cols[1].metric("Latency", f"{result['seconds']:.2f} s")
+        if ground_truth is not None:
+            score = dataset.mra(ans.value, ground_truth)
+            rel = abs(abs(ans.value) - ground_truth) / ground_truth if ans.ok and ground_truth else math.nan
+            cols[2].metric("Ground truth", fmt(ground_truth))
+            cols[3].metric("MRA", fmt(score), help=f"Relative error {fmt(rel)}")
+        if not ans.ok:
+            st.warning("The model's reply had no number in it.")
+        with st.expander("Model output", expanded=True):
+            st.code(ans.raw_text or "(empty)", language=None)
+        if ans.extra:
+            with st.expander("Details (prompt, frames, ...)"):
+                for key, value in ans.extra.items():
+                    st.markdown(f"**{key}**")
+                    st.code(str(value), language=None)
