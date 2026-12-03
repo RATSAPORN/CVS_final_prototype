@@ -87,3 +87,4 @@ def question_unit(question):
 # Built-in models register themselves on import. Order = order in the dropdown.
 from . import stub  # noqa: E402,F401
 from . import qp_models  # noqa: E402,F401
+from . import geometry  # noqa: E402,F401

@@ -19,6 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import streamlit as st  # noqa: E402
 
 from prototype import dataset  # noqa: E402
+from prototype._paths import QUANTIPHY_ROOT  # noqa: E402
 from prototype.media import (IMAGE_EXTS, VIDEO_EXTS, MediaInput, browser_playable, kind_from_path,  # noqa: E402
                              probe_fps, save_upload)
 from prototype.models import DESCRIPTIONS, available_models, build_model  # noqa: E402
@@ -31,13 +32,14 @@ st.set_page_config(page_title="Physics QA prototype", layout="wide")
 def get_model(name):
     # max_entries=1: switching models drops the previous one so GPU memory can be reused.
     gc.collect()
-    try:
-        import torch
+    if name.startswith("qp:"):
+        try:
+            import torch
 
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except ImportError:
-        pass
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except ImportError:
+            pass
     return build_model(name)
 
 
@@ -65,7 +67,9 @@ st.sidebar.title("Physics QA")
 models = available_models()
 model_name = st.sidebar.selectbox("Model", models, help="Registered in prototype/models/")
 st.sidebar.caption(DESCRIPTIONS.get(model_name, ""))
-source = st.sidebar.radio("Input", ["QuantiPhy validation", "Upload my own"])
+source = st.sidebar.radio(
+    "Input", ["QuantiPhy validation", "Upload my own"], index=0 if QUANTIPHY_ROOT.is_dir() else 1,
+)
 
 st.title("Physics quantity QA")
 media = None

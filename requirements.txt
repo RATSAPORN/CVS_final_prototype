@@ -1,5 +1,7 @@
-# Install into the `quantiphy` conda env, which already has torch, transformers (>=5.11),
-# qwen-vl-utils, PyAV, pandas, PyYAML and huggingface_hub (see ../QuantiPhy).
 streamlit>=1.40
-# Only needed for openai_compatible configs:
-# openai
+av
+numpy
+PyYAML
+requests
+
+# Existing QuantiPhy backends still use their original environment and configuration.

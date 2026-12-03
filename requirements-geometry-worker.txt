@@ -1,0 +1,8 @@
+av
+fastapi
+numpy
+python-multipart
+torch>=2.5
+torchvision
+transformers>=4.56,<6
+uvicorn

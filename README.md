@@ -28,11 +28,62 @@ The model dropdown lists everything registered in `prototype/models/`:
 
 | Name | What it is |
 |---|---|
+| `Frame geometry` | Automatically identifies objects named in the question and prior, then measures them from frame detections and applies the physical scale. |
 | `stub` | No ML: echoes the first number in the prior. For testing the UI and as a template. |
 | `qp:<name>` | One per `QuantiPhy/configs/*.yaml` (Qwen3.5-4B, Code-as-World 4B/9B, ...), run through `qp.backends`. Add a YAML there and it shows up here. |
 
 Pictures are fed to video models as a 2-frame clip of the same image (Qwen's video processor needs
 an even number of frames), with a note in the prompt that it is a still image.
+
+## Frame geometry without local model weights
+
+Clone this repository into a folder named `prototype`. From its parent, use Python 3.10 or newer:
+
+```sh
+python -m pip install -r prototype/requirements.txt
+python -m streamlit run prototype/app.py
+```
+
+Select **Frame geometry**, provide the same video, prior and question as in QuantiPhy,
+and add depth information where available. The parser automatically identifies the query
+objects and quantity. Supported geometry includes object extent, distance, displacement,
+path length, speed, acceleration and orbital extent when the required tracks and prior
+can be measured. The Details section identifies any fallback and shows the measurements
+and calibration. Existing `qp:*` options are still discovered from the sibling
+`QuantiPhy/configs` directory when present.
+
+The app can replay a detection cache through `FRAME_GEOMETRY_CACHE`. With a remote
+detector configured, successful responses are saved there and keyed by media content
+and the ordered queries from that question. Renaming a media file does not change its cache key. For an uncached upload, the configured worker receives
+the original media and only this question's object queries.
+
+Run the worker from the checkout's parent **on a separate CUDA machine**:
+
+```sh
+python -m pip install -r prototype/requirements-geometry-worker.txt
+# Set FRAME_GEOMETRY_TOKEN to a shared secret on the worker and the app.
+python -m uvicorn prototype.models.frame_geometry.worker:app --host 127.0.0.1 --port 8000
+```
+
+On the app machine, set `FRAME_GEOMETRY_URL` to the worker's HTTPS `/detect` address,
+or use `http://127.0.0.1:8000/detect` over an SSH tunnel. Start the app with the
+same `FRAME_GEOMETRY_TOKEN`. The worker loads the pinned OWLv2 model on the first
+detection request. Model weights are required only in the worker environment.
+
+The detector, parser and geometric solver are adapted from
+[quantiphy-geo-vlm](https://github.com/kuotunyu/quantiphy-geo-vlm/tree/f71a046b61f6e396bf4066f4567e571eaad8593a/methods/geometry),
+with its MIT notice in [models/frame_geometry/LICENSE](models/frame_geometry/LICENSE).
+The added 2D visibility filter uses the earlier validation experiment's edge-contact and
+box-width checks. It filters speed and acceleration target tracks while preserving prior
+calibration and explicitly requested times. When it applies to an untimed question, the
+Details section shows the retained time interval. The app measures the supplied media,
+so replaying a segmented clip requires that clip and its own detections.
+
+From the checkout's parent, run the model-free smoke tests with:
+
+```sh
+python -m unittest discover -s prototype/tests -v
+```
 
 ### Adding a model
 
