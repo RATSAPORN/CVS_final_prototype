@@ -1,5 +1,7 @@
 # Physics QA prototype
 
+> **Just want to try it?** See [DEMO.md](DEMO.md) for simple setup steps.
+
 A Streamlit app that answers a physics question about a **video or picture**, given a **prior**
 (a known physical quantity in the scene). It is the QuantiPhy task, shown one question at a time.
 
