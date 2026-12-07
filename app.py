@@ -5,7 +5,6 @@
 Pick a QuantiPhy validation question or upload your own video/picture, give a prior (a known
 physical quantity) and a question, and the selected model answers with a number.
 """
-import gc
 import math
 import sys
 import time
@@ -22,25 +21,17 @@ from prototype import dataset  # noqa: E402
 from prototype._paths import QUANTIPHY_ROOT  # noqa: E402
 from prototype.media import (IMAGE_EXTS, VIDEO_EXTS, MediaInput, browser_playable, kind_from_path,  # noqa: E402
                              probe_fps, save_upload)
-from prototype.models import DESCRIPTIONS, available_models, build_model  # noqa: E402
+from prototype.models import DESCRIPTIONS, available_models  # noqa: E402
+from prototype.runtime import ModelSlot, is_out_of_memory  # noqa: E402
 
 st.set_page_config(page_title="Physics QA prototype", layout="wide")
 
 
 # ── cached resources ────────────────────────────────────────────
-@st.cache_resource(max_entries=1, show_spinner=False)
-def get_model(name):
-    # max_entries=1: switching models drops the previous one so GPU memory can be reused.
-    gc.collect()
-    if name.startswith("qp:"):
-        try:
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except ImportError:
-            pass
-    return build_model(name)
+@st.cache_resource(show_spinner=False)
+def model_slot():
+    # One slot for the whole server: switching models unloads the previous one first.
+    return ModelSlot()
 
 
 @st.cache_data(show_spinner=False)
@@ -67,6 +58,16 @@ st.sidebar.title("Physics QA")
 models = available_models()
 model_name = st.sidebar.selectbox("Model", models, help="Registered in prototype/models/")
 st.sidebar.caption(DESCRIPTIONS.get(model_name, ""))
+slot = model_slot()
+with st.sidebar.container(border=True):
+    gpu = slot.gpu_status()
+    st.caption(f"Loaded: **{slot.name or 'none'}**")
+    if gpu:
+        cap = f" (cap {slot.vram_cap_gb:.1f} GB)" if slot.vram_cap_gb else ""
+        st.caption(f"GPU memory used by this app: {gpu[0]:.1f} / {gpu[1]:.1f} GB{cap}")
+    if slot.name and st.button("Unload model"):
+        slot.unload()
+        st.rerun()
 source = st.sidebar.radio(
     "Input", ["QuantiPhy validation", "Upload my own"], index=0 if QUANTIPHY_ROOT.is_dir() else 1,
 )
@@ -165,16 +166,24 @@ signature = (model_name, item_key, prior, question, depth_info, getattr(media, "
 ready = media is not None and question.strip()
 if st.button("Answer", type="primary", disabled=not ready):
     try:
-        with st.spinner(f"Loading {model_name}..."):
-            model = get_model(model_name)
+        if slot.name != model_name:
+            with st.spinner(f"Loading {model_name}" + (f" (unloading {slot.name})" if slot.name else "") + "..."):
+                slot.load(model_name)
         with st.spinner("Thinking..."):
-            t0 = time.time()
-            ans = model.answer(media, prior.strip(), question.strip(), depth_info.strip())
+            t0 = time.time()  # model loading is not counted
+            ans = slot.answer(model_name, media, prior.strip(), question.strip(), depth_info.strip())
             seconds = time.time() - t0
         st.session_state["result"] = {"sig": signature, "answer": ans, "seconds": seconds, "error": None}
     except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        if is_out_of_memory(exc):
+            error = ("Out of GPU memory. The app is capped at the GPU's dedicated VRAM so it fails here "
+                     "instead of spilling into system RAM and slowing down 10-50x. Close other programs "
+                     "using the GPU, or use a smaller / quantized config (e.g. `quantization: 8bit`).\n\n"
+                     + error)
         st.session_state["result"] = {"sig": signature, "answer": None, "seconds": None,
-                                      "error": f"{type(exc).__name__}: {exc}", "tb": traceback.format_exc()}
+                                      "error": error, "tb": traceback.format_exc()}
+    st.rerun()  # refresh the sidebar's loaded-model / GPU memory line
 if not ready:
     st.caption("Provide a video/picture and a question to enable Answer.")
 

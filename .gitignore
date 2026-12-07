@@ -1,3 +1,4 @@
 .uploads/
 .preview/
 __pycache__/
+.geometry_cache/
