@@ -1,0 +1,10 @@
+{
+  "scope": "Controlled backend contract, not a GPU/VLM latency benchmark",
+  "requests": 2,
+  "preparation_calls": 2,
+  "generation_calls": 2,
+  "answers": [
+    1.0,
+    2.0
+  ]
+}

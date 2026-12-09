@@ -1,0 +1,172 @@
+{
+  "comment1": {
+    "question": "What is the length of the boat in cm?",
+    "prior": "length of ruler = 3 m",
+    "boxes": {
+      "boat": [
+        [
+          20,
+          30,
+          100,
+          65
+        ]
+      ],
+      "ruler": [
+        [
+          120,
+          85,
+          180,
+          95
+        ]
+      ]
+    },
+    "scores": {
+      "boat": [
+        0.9
+      ],
+      "ruler": [
+        0.9
+      ]
+    },
+    "expected": 400
+  },
+  "clipped-reference": {
+    "question": "What is the length of the bus in m?",
+    "prior": "height of person = 1.8 m",
+    "boxes": {
+      "bus": [
+        [
+          10,
+          20,
+          110,
+          80
+        ]
+      ],
+      "person": [
+        [
+          180,
+          60,
+          200,
+          110
+        ],
+        [
+          60,
+          10,
+          90,
+          110
+        ]
+      ]
+    },
+    "scores": {
+      "bus": [
+        0.9
+      ],
+      "person": [
+        0.95,
+        0.8
+      ]
+    },
+    "expected": 1.8
+  },
+  "paired-instances": {
+    "question": "What is the distance between the two boats in m?",
+    "prior": "length of ruler = 3 m",
+    "boxes": {
+      "boat": [
+        [
+          10,
+          10,
+          30,
+          30
+        ],
+        [
+          50,
+          10,
+          70,
+          30
+        ]
+      ],
+      "ruler": [
+        [
+          130,
+          80,
+          160,
+          90
+        ]
+      ]
+    },
+    "scores": {
+      "boat": [
+        0.8,
+        0.95
+      ],
+      "ruler": [
+        0.9
+      ]
+    },
+    "expected": 4
+  },
+  "separate-depths": {
+    "question": "What is the length of the boat in m?",
+    "prior": "length of ruler = 2 m",
+    "boxes": {
+      "boat": [
+        [
+          90,
+          80,
+          110,
+          100
+        ]
+      ],
+      "ruler": [
+        [
+          90,
+          55,
+          110,
+          65
+        ]
+      ]
+    },
+    "scores": {
+      "boat": [
+        0.9
+      ],
+      "ruler": [
+        0.9
+      ]
+    },
+    "depth": "distance_ruler = 10 m\ndistance_boat = 20 m",
+    "expected": 3.8313051408846053
+  },
+  "comment4": {
+    "question": "What is the length of the bus in m?",
+    "prior": "",
+    "boxes": {
+      "bus": [
+        [
+          10,
+          20,
+          110,
+          80
+        ]
+      ],
+      "person": [
+        [
+          140,
+          10,
+          170,
+          110
+        ]
+      ]
+    },
+    "scores": {
+      "bus": [
+        0.9
+      ],
+      "person": [
+        0.9
+      ]
+    },
+    "expected": 1.7
+  }
+}
