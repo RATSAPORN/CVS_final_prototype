@@ -2,6 +2,47 @@
 
 Ask a physics question about a video or image using a known physical reference. The app supports QuantiPhy models and an independent geometric measurement pipeline.
 
+## Folder layout
+
+The app expects a `QuantiPhy` folder **next to** `prototype` (paths are set in `_paths.py`):
+
+```
+CVS_final_project/
+├── prototype/        ← this repo
+└── QuantiPhy/
+    ├── qp/           ← code the app imports (backends, data, prompting)
+    ├── configs/      ← one YAML per qp:* model (Qwen3.5-4B, Code-as-World 4B/9B, ...)
+    ├── quantiphy_validation.csv
+    └── data/validation/   ← validation videos (downloaded from Hugging Face by the app)
+```
+
+`qp/` and `configs/` are **not** in the public QuantiPhy repo, so cloning it is not enough.
+Copy those folders from a teammate's checkout.
+
+What works without it:
+
+| `QuantiPhy/` folder                   | Models in the dropdown          | Inputs                                 |
+| ------------------------------------- | ------------------------------- | -------------------------------------- |
+| Missing                               | `stub`, `Frame geometry`        | Upload my own                          |
+| Present with `qp/` and `configs/`     | the above + every `qp:<name>`   | Upload my own + QuantiPhy validation   |
+
+If the Qwen / Code-as-World models are missing from the dropdown, `QuantiPhy/configs/` was
+not found. The app hides those models without showing an error. Running them also needs the
+`quantiphy` conda env (torch, transformers, qwen-vl-utils, ...) and an NVIDIA GPU.
+
+## Models
+
+The model dropdown lists everything registered in `prototype/models/`:
+
+| Name               | What it is                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Frame geometry` | Automatically identifies objects named in the question and prior, then measures them from frame detections and applies the physical scale.       |
+| `stub`           | No ML: echoes the first number in the prior. For testing the UI and as a template.                                                               |
+| `qp:<name>`      | One per `QuantiPhy/configs/*.yaml` (Qwen3.5-4B, Code-as-World 4B/9B, ...), run through `qp.backends`. Add a YAML there and it shows up here. |
+
+Pictures are fed to video models as a 2-frame clip of the same image (Qwen's video processor needs
+an even number of frames), with a note in the prompt that it is a still image.
+
 ## Run
 
 Clone the checkout as `prototype` and run these commands from its parent directory:
@@ -52,11 +93,11 @@ After a QP answer, **Check with frame geometry** computes an independent estimat
 
 Ground truth includes the unit requested by the original dataset question, even when the editable question changes. Model values are converted to that unit before scoring. For example, `0.099 m` equals `9.9 cm`. Unsupported/incompatible units and unavailable measurements display no MRA and explain why.
 
-MRA (Mean Relative Accuracy) is a 0?1 score; higher is better. It averages accuracy over 10 relative-error thresholds, using the existing QuantiPhy scoring formula. Its short description and the relative error are visible below the score without hovering.
+MRA (Mean Relative Accuracy) is a 0-1 score; higher is better. It averages accuracy over 10 relative-error thresholds, using the existing QuantiPhy scoring formula. Its short description and the relative error are visible below the score without hovering.
 
 ## 4. Optional automatic reference and timing
 
-For **Frame geometry ? Upload my own**, leave Prior empty and enable **Find an automatic reference when Prior is empty**. The initial catalog assumes a standing person is **1.7 m** tall or a tennis ball is **0.067 m** across. These are unverified nominal-size hypotheses. The result is labeled **Estimated answer** with the chosen size and limitation visible. A measured prior takes precedence. Clipped, small, ambiguous, unsupported-shape, overlapping or inconsistent candidates are rejected. No eligible reference means no measured answer. The shape gate is a heuristic, not pose estimation. No metric depth map is inferred. The independent QP check offers the same opt-in mode when its prior is empty.
+For **Frame geometry > Upload my own**, leave Prior empty and enable **Find an automatic reference when Prior is empty**. The initial catalog assumes a standing person is **1.7 m** tall or a tennis ball is **0.067 m** across. These are unverified nominal-size hypotheses. The result is labeled **Estimated answer** with the chosen size and limitation visible. A measured prior takes precedence. Clipped, small, ambiguous, unsupported-shape, overlapping or inconsistent candidates are rejected. No eligible reference means no measured answer. The shape gate is a heuristic, not pose estimation. No metric depth map is inferred. The independent QP check offers the same opt-in mode when its prior is empty.
 
 **Where the time went** separates model loading and answer execution. Geometry records detection acquisition, reference selection and solving; QP records preparation and generation. Latency includes loading and excludes page rendering. Repeated QP requests can reuse prepared host-memory frames through a content/configuration-keyed cache (2 entries / 64 MiB maximum). Frames and metadata are copied before use; oversized/device buffers bypass the cache. Generated answers are recomputed, and temporal sampling is unchanged. This avoids repeated preparation but does not guarantee a reduction in total model inference latency.
 
