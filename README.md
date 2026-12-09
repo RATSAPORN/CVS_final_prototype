@@ -109,8 +109,8 @@ Run from the checkout's parent directory:
 python -m unittest discover -s prototype/tests -q
 ```
 
-Tests use self-contained synthetic detections and controlled backend contracts. They do not require private media, detection caches or model downloads. [Before/After evidence](review-assets/README.md) includes committed images, fixtures and results that can be opened directly on GitHub.
+Tests use self-contained synthetic detections and controlled backend contracts. They do not require private media, detection caches or model downloads.
 
-Whole-box calibration does not support `ruler calibre = 1 cm`: tick spacing is different from ruler length. No learned depth model or automatic ruler-tick recognition is added. The original wood/sign benchmark clips are not available for validation; there is no claim of improved accuracy against their GT values of 9.9 cm or 4.77 m. Real GPU/VLM latency must be evaluated with the intended hardware, weights and media.
+Whole-box calibration does not support `ruler calibre = 1 cm`: tick spacing is different from ruler length. No learned depth model or automatic ruler-tick recognition is added. Accuracy against the original wood/sign benchmark GT values of 9.9 cm or 4.77 m has not been validated for this change. Real GPU/VLM latency must be evaluated with the intended hardware, weights and media.
 
 The detector, parser and solver are adapted from [quantiphy-geo-vlm](https://github.com/kuotunyu/quantiphy-geo-vlm/tree/f71a046b61f6e396bf4066f4567e571eaad8593a/methods/geometry), with its MIT notice in [models/frame_geometry/LICENSE](models/frame_geometry/LICENSE).
